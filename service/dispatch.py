@@ -23,7 +23,7 @@ import openrouter as or_provider
 ROOT = Path(__file__).resolve().parent.parent
 
 JOB_TYPES = ("coding", "artifact", "research", "data")
-PROVIDERS = ("supergrok", "openrouter", "auto")
+PROVIDERS = ("supergrok", "openrouter", "auto", "local")
 TERMINAL = ("completed", "failed", "cancelled")
 
 # Git refs accepted for host-seeded repos: branch/tag names plus the
@@ -73,7 +73,7 @@ def _db():
 # ---------------------------------------------------------------------------
 
 def submit_job(*, type: str, repo: str, base: str = "main", task: str = "",
-               engine: str = "auto", provider: str = "supergrok",
+               engine: str = "auto", provider: str = "auto",
                budget_usd: float | None = None, max_minutes: int | None = None,
                idempotency_key: str | None = None,
                ref: str | None = None,
@@ -89,22 +89,22 @@ def submit_job(*, type: str, repo: str, base: str = "main", task: str = "",
         raise DispatchError(
             400,
             f"repo '{repo}' not in allowlist {config['repos']['allowlist']}")
-    provider = (provider or "supergrok").lower()
+    provider = (provider or "auto").lower()
     if provider not in PROVIDERS:
         raise DispatchError(
-            400, f"provider must be supergrok|openrouter|auto, got {provider}")
-    menu = or_provider.or_model_menu(spend_cfg)
+            400, f"provider must be supergrok|openrouter|auto|local, got {provider}")
     if or_model:
-        if provider != "openrouter":
+        if provider not in ("openrouter", "local"):
             raise DispatchError(
                 400,
-                "--model requires --provider openrouter (got "
-                f"provider={provider}); pass --provider openrouter to use "
-                "the OpenRouter model menu")
+                "--model requires --provider openrouter or local (got "
+                f"provider={provider})")
+        menu = (or_provider.or_model_menu(spend_cfg) if provider == "openrouter"
+                else or_provider.local_model_menu(spend_cfg))
         if or_model not in menu:
             raise DispatchError(
                 400,
-                f"unknown openrouter model {or_model!r}; allowed: "
+                f"unknown {provider} model {or_model!r}; allowed: "
                 + (", ".join(menu) if menu else "(none configured)"))
     ref = validate_ref(ref)
     github_cfg = config.get("github") or {}

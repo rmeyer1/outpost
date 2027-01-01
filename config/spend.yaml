@@ -21,6 +21,22 @@ tiers:
     # even if acknowledged.
     ceiling_minutes: 180
 
+  local:
+    description: "On-host OpenAI-compatible model server (e.g. llama-swap). Zero marginal cost, no key."
+    # Reachable-from-container base URL. On a tailnet host use its
+    # tailnet address (the server typically binds tailnet-only, so the
+    # docker bridge gateway will not reach it); the runner does not
+    # rewrite this URL for the docker backend.
+    base_url: "http://127.0.0.1:8080/v1"
+    models:
+      - "muse-glimmer-1.5"
+      - "muse-glimmer-1.5-uncensored"
+      - "qwen3-coder"
+    default_model: "muse-glimmer-1.5"
+    dollar_cap_usd: null
+    noresponse_minutes: 30
+    ceiling_minutes: 180
+
   openrouter:
     description: "Overflow path. Pay-per-token via OpenRouter."
     # OpenRouter model menu. `models` is the allowlist of model ids a job
@@ -65,6 +81,9 @@ tiers:
 #    sees its requests start succeeding again. Failover always lands on
 #    the DEFAULT model (jobs that fail over mid-flight never selected one).
 routing:
+  # Host default for provider=auto. Local-model hosts set "local" here
+  # (their config copy only); explicit --provider always wins, and
+  # nothing falls back to a paid provider silently.
   default_provider: "supergrok"
   provider_agnostic_engines: ["goose", "opencode"]
 
@@ -110,6 +129,12 @@ telemetry:
 
 # Per-token pricing for spend ESTIMATES (attribution only).
 pricing:
+  local:
+    source: "local"
+    models:
+      "muse-glimmer-1.5": {input_per_m_usd: 0.0, output_per_m_usd: 0.0}
+      "muse-glimmer-1.5-uncensored": {input_per_m_usd: 0.0, output_per_m_usd: 0.0}
+      "qwen3-coder": {input_per_m_usd: 0.0, output_per_m_usd: 0.0}
   supergrok:
     source: "subscription"
     input_per_m_usd: 0.0
