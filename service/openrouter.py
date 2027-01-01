@@ -120,23 +120,50 @@ def resolve_or_model(spend_cfg: dict) -> str:
     return DEFAULT_OR_MODEL
 
 
-def resolve_provider(job: dict, engine_name: str, spend_cfg: dict) -> str:
-    """Resolve 'supergrok' vs 'openrouter' for a job.
+def local_tier(spend_cfg: dict) -> dict:
+    return (spend_cfg.get("tiers") or {}).get("local") or {}
 
-    - job.provider == 'openrouter'  -> explicit per-task selection.
-    - job.provider == 'auto' (or anything else) and the engine is
-      provider-agnostic (needs a raw API key, can't use the brokered
-      SuperGrok proxy) -> 'openrouter'.
-    - otherwise -> 'supergrok' (the default).
+
+def local_model_menu(spend_cfg: dict) -> list[str]:
+    models = local_tier(spend_cfg).get("models")
+    return [str(m) for m in models] if isinstance(models, list) else []
+
+
+def resolve_local_model(spend_cfg: dict) -> str:
+    tier = local_tier(spend_cfg)
+    default = tier.get("default_model")
+    if isinstance(default, str) and default:
+        return default
+    menu = local_model_menu(spend_cfg)
+    return menu[0] if menu else "muse-glimmer-1.5"
+
+
+def local_base_url(spend_cfg: dict) -> str:
+    """OpenAI-compatible base URL of the on-host model server (llama-swap)."""
+    url = local_tier(spend_cfg).get("base_url")
+    return str(url) if url else "http://127.0.0.1:8080/v1"
+
+
+def resolve_provider(job: dict, engine_name: str, spend_cfg: dict) -> str:
+    """Resolve 'supergrok' vs 'openrouter' vs 'local' for a job.
+
+    - explicit provider wins.
+    - 'auto': routing.default_provider when set (Mac: supergrok,
+      local-model host: local); provider-agnostic engines (need a raw
+      API key, can't use the brokered SuperGrok proxy) go to
+      routing.agnostic_provider, else 'local' when that is the host
+      default, else 'openrouter' (historical behavior).
     """
-    requested = (job.get("provider") or "supergrok").lower()
-    if requested == "openrouter":
-        return "openrouter"
+    requested = (job.get("provider") or "auto").lower()
+    if requested in ("openrouter", "local", "supergrok"):
+        return requested
     routing = spend_cfg.get("routing") or {}
+    default = str(routing.get("default_provider") or "supergrok").lower()
     agnostic = routing.get("provider_agnostic_engines") or []
     if engine_name in agnostic:
-        return "openrouter"
-    return "supergrok"
+        return str(routing.get("agnostic_provider")
+                   or ("local" if default == "local" else "openrouter")).lower()
+    return default
 
 
 def preflight(conn, spend_cfg: dict, job_id: str) -> tuple[bool, str]:

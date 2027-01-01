@@ -254,7 +254,7 @@ class Handler(BaseHTTPRequestHandler):
             base=body.get("base", "main"),
             task=body.get("task", ""),
             engine=body.get("engine", "auto"),
-            provider=body.get("provider", "supergrok"),
+            provider=body.get("provider", "auto"),
             budget_usd=body.get("budget_usd"),
             max_minutes=body.get("max_minutes"),
             idempotency_key=body.get("idempotency_key"),

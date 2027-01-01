@@ -241,7 +241,7 @@ def main(job_id: str) -> int:
     deadline = time.time() + max_minutes * 60
     try:
         # 1. engine selection
-        engine_name, reason = registry.select(job["engine_requested"], job["type"])
+        engine_name, reason = registry.select(job["engine_requested"], job["type"], config)
         adapter = registry.load_adapter(engine_name)
         ok, detail = adapter.probe(config)
         if not ok:
@@ -274,6 +274,14 @@ def main(job_id: str) -> int:
             engine_cfg["model"] = (
                 job.get("or_model")
                 or or_provider.resolve_or_model(spend_cfg))
+        elif provider == "local":
+            # On-host OpenAI-compatible server (llama-swap). Zero marginal
+            # cost, no key, no spend accounting; model from --model or
+            # tiers.local.default_model.
+            engine_cfg = dict(engine_cfg)
+            engine_cfg["model"] = (
+                job.get("or_model")
+                or or_provider.resolve_local_model(spend_cfg))
 
         # 2. repo allowlist (checked again at the boundary)
         allow = config["repos"]["allowlist"]
@@ -303,7 +311,15 @@ def main(job_id: str) -> int:
         # OpenRouter's OpenAI-compatible endpoint directly, authenticated
         # with the real key as its client token (redacted from every log).
         proxy_cfg = config["proxy"]
-        if provider == "openrouter":
+        if provider == "local":
+            # Direct to the on-host model server. The container reaches it
+            # at its tailnet address; the dummy bearer is ignored by
+            # llama-swap. No secret enters the container.
+            proxy_url = or_provider.local_base_url(spend_cfg)
+            job_token = "local-no-key"
+            log("proxy", f"local model endpoint {proxy_url} "
+                         f"model={engine_cfg.get('model')} (no broker, no key)")
+        elif provider == "openrouter":
             proxy_url = "https://openrouter.ai/api/v1"
             job_token = or_api_key
             log("proxy", "openrouter direct endpoint (no host proxy); "
@@ -363,7 +379,10 @@ def main(job_id: str) -> int:
         # Docker: containers reach the host broker via host.docker.internal
         # (added as --add-host host.docker.internal:host-gateway). Rewrite
         # the Apple-container-subnet host if the backend is docker.
-        if backend.name == "docker":
+        if backend.name == "docker" and provider != "local":
+            # Local provider: CA_PROXY_URL is the host's tailnet address,
+            # reachable from the container as-is; rewriting it to the
+            # docker bridge gateway would miss the tailnet-only listener.
             env["CA_PROXY_URL"] = _rewrite_proxy_for_docker(env.get("CA_PROXY_URL", ""))
         work_stage = job_dir / "work"
         work_stage.mkdir(parents=True, exist_ok=True)
@@ -566,7 +585,9 @@ def main(job_id: str) -> int:
                        "selected": engine_name, "reason": reason},
             "provider": provider_now,
             "or_model": (job.get("or_model")
-                         or or_provider.resolve_or_model(spend_cfg)),
+                         or (or_provider.resolve_local_model(spend_cfg)
+                             if provider_now == "local"
+                             else or_provider.resolve_or_model(spend_cfg))),
             "github_access": bool(job.get("github_access")),
             "container": {"name": name, "image": config["image"]["name"]},
             "limits": {"max_minutes": max_minutes,
@@ -579,8 +600,9 @@ def main(job_id: str) -> int:
                 # Tier 2: patched with the measured key-usage delta in the
                 # finally block below (finalize runs after this write).
                 "usd": job.get("spend_usd"),
-                "source": "subscription" if provider_now == "supergrok"
-                          else "or_key_delta",
+                "source": ("subscription" if provider_now == "supergrok"
+                           else "local" if provider_now == "local"
+                           else "or_key_delta"),
                 "rolling_cap_usd": cap_usd if provider_now == "openrouter" else None,
                 "rolling_window_days": (cap_window
                                         if provider_now == "openrouter"

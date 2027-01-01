@@ -64,11 +64,16 @@ when available, otherwise loopback). It is the primary interface;
 - `engine`: `auto` (default → Hermes) | `hermes` | `grok-build` (xAI grok CLI
   headless worker, best for large coding tasks). Unavailable engines fall
   back along a registry chain.
-- `provider`: `supergrok` (default, subscription-funded) | `openrouter`
-  (metered, $25 rolling 7-day cap) | `auto`.
-- `model`: OpenRouter model id, only valid with `provider: openrouter`.
-  Must be one of the allowlist in `config/spend.yaml` →
-  `tiers.openrouter.models`:
+- `provider`: `supergrok` (subscription-funded) | `openrouter`
+  (metered, $25 rolling 7-day cap) | `local` (on-host OpenAI-compatible
+  model server, e.g. llama-swap; zero marginal cost, no key — see
+  `tiers.local` in `config/spend.yaml`) | `auto` (host default from
+  `routing.default_provider`; local-model hosts set it to `local` so
+  jobs never fall back to a paid provider silently).
+- `model`: model id, only valid with `provider: openrouter` or
+  `provider: local` (allowlist: `tiers.local.models`, default
+  `tiers.local.default_model`). For OpenRouter it must be one of the
+  allowlist in `config/spend.yaml` → `tiers.openrouter.models`:
   - `deepseek/deepseek-v4-flash-0731` — the default (cheap/fast).
   - `minimax/minimax-m2.5` — $0.27 in / $0.95 out per 1M tokens, ~198K
     context (OpenRouter catalogue).

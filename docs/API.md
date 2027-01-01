@@ -56,9 +56,14 @@ All responses are JSON unless noted. Errors are `{"error": "message"}`.
 }
 ```
 
-`model` is optional and only valid with `provider: "openrouter"`: an
-OpenRouter model id from the allowlist in `config/spend.yaml` →
-`tiers.openrouter.models`:
+`model` is optional and only valid with `provider: "openrouter"` or
+`provider: "local"`. For `local` (on-host OpenAI-compatible server,
+zero marginal cost, no key) it is an id from `tiers.local.models`
+(default `tiers.local.default_model`); `tiers.local.base_url` must be
+reachable from inside the worker container (use the host's tailnet
+address when the model server binds tailnet-only). For `openrouter`
+it is an OpenRouter model id from the allowlist in
+`config/spend.yaml` → `tiers.openrouter.models`:
 
 | id | notes |
 |----|-------|
@@ -132,9 +137,10 @@ string (e.g. `https://github.com/rmeyer1/rain-room.git`) in `CA_REPO`. When
   hermes (the default); `grok-build` selects the xAI grok CLI headless
   worker (coding lane). If the requested engine is unavailable the
   registry falls back along its chain (e.g. `grok-build` → `hermes`).
-- `provider`: `supergrok` (default) | `openrouter` | `auto`
-- `model`: OpenRouter model id (see the menu table above); requires
-  `provider: openrouter`
+- `provider`: `supergrok` | `openrouter` | `local` | `auto` (default;
+  resolves via `routing.default_provider` in `config/spend.yaml`)
+- `model`: model id (see the menu table above); requires
+  `provider: openrouter` or `provider: local`
 - `repo` must be on the allowlist (`config/agents.yaml` → `repos.allowlist`)
 - `idempotency_key` makes resubmits safe: the same key returns the original
   job id with `"deduplicated": true`

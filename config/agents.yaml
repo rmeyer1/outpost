@@ -6,6 +6,10 @@
 # (darwin → apple, linux → docker). Explicit value always wins.
 
 # Harness registry: which worker engines exist and which are enabled.
+# enabled/default/lanes here override adapters/registry.py per host —
+# e.g. a local-model Linux host disables hermes/grok-build/codex and
+# sets opencode default: true with lanes [general, coding, artifact,
+# research].
 engines:
   hermes:
     enabled: true

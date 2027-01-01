@@ -114,9 +114,9 @@ def _spend_config() -> dict:
         return {}
 
 
-def _or_models() -> list[str]:
+def _or_models(provider: str = "openrouter") -> list[str]:
     cfg = _spend_config()
-    models = ((cfg.get("tiers") or {}).get("openrouter") or {}).get("models")
+    models = ((cfg.get("tiers") or {}).get(provider) or {}).get("models")
     return [str(m) for m in models] if isinstance(models, list) else []
 
 
@@ -128,14 +128,13 @@ def cmd_submit(a) -> int:
     else:
         task = sys.stdin.read()
     if a.model:
-        if a.provider != "openrouter":
-            print(f"error: --model requires --provider openrouter (got "
-                  f"--provider {a.provider}); pass --provider openrouter to "
-                  f"use the OpenRouter model menu", file=sys.stderr)
+        if a.provider not in ("openrouter", "local"):
+            print(f"error: --model requires --provider openrouter or local "
+                  f"(got --provider {a.provider})", file=sys.stderr)
             return 2
-        allowed = _or_models()
+        allowed = _or_models(a.provider)
         if allowed and a.model not in allowed:
-            print(f"error: unknown openrouter model {a.model!r}; allowed: "
+            print(f"error: unknown {a.provider} model {a.model!r}; allowed: "
                   + ", ".join(allowed), file=sys.stderr)
             return 2
         # Config unreadable: allowed is empty — let the server validate.
@@ -256,8 +255,8 @@ def main() -> int:
     s.add_argument("--task-file")
     s.add_argument("--task")
     s.add_argument("--engine", default="auto")
-    s.add_argument("--provider", default="supergrok",
-                   help="supergrok (default), openrouter, or auto")
+    s.add_argument("--provider", default="auto",
+                   help="auto (host default), supergrok, openrouter, or local")
     s.add_argument("--model", default=None,
                    help="OpenRouter model id (requires --provider openrouter); "
                         "must be in tiers.openrouter.models. Default: "
